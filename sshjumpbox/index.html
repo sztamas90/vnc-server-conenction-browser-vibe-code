@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Saitama Secure Tunnel</title>
+    <style>
+        body { margin: 0; background: #0a0a0a; color: #00ff41; font-family: 'Consolas', monospace; display: flex; flex-direction: column; height: 100vh; }
+        .bar { background: #111; padding: 15px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; border-bottom: 2px solid #00ff41; }
+        .section { display: flex; flex-direction: column; gap: 5px; border: 1px solid #333; padding: 10px; border-radius: 5px; }
+        label { font-size: 10px; text-transform: uppercase; color: #888; }
+        input { background: #000; color: #00ff41; border: 1px solid #00ff41; padding: 5px; border-radius: 3px; }
+        button { background: #00ff41; color: #000; border: none; padding: 10px; cursor: pointer; font-weight: bold; margin-top: 10px; grid-column: span 2; }
+        #screen { flex-grow: 1; width: 100%; height: 100%; background: #000; }
+        #stat { padding: 10px; font-size: 12px; border-top: 1px solid #333; }
+    </style>
+</head>
+<body>
+    <div class="bar">
+        <div class="section">
+            <label>SSH Jumpbox</label>
+            <input type="text" id="ssh_host" placeholder="Jumpbox IP">
+            <input type="text" id="ssh_user" placeholder="SSH Username">
+            <input type="password" id="ssh_pass" placeholder="SSH Password">
+        </div>
+        <div class="section">
+            <label>Internal VNC Target</label>
+            <input type="text" id="vnc_host" placeholder="VNC IP (Internal)" value="127.0.0.1">
+            <input type="number" id="vnc_port" value="5901">
+            <input type="password" id="vnc_pass" placeholder="VNC Password">
+        </div>
+        <button id="go">ESTABLISH SECURE LINK</button>
+    </div>
+    <div id="stat">SYSTEM READY</div>
+    <div id="screen"></div>
+
+    <script type="module">
+        import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.4.0/core/rfb.js';
+
+        const btn = document.getElementById('go');
+        btn.onclick = async () => {
+            document.getElementById('stat').innerText = "INITIATING SSH TUNNEL...";
+
+            try {
+                // 1. Send all credentials to the backend to prep the tunnel
+                const res = await fetch('/session', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        ssh_host: document.getElementById('ssh_host').value,
+                        ssh_user: document.getElementById('ssh_user').value,
+                        ssh_pass: document.getElementById('ssh_pass').value,
+                        vnc_host: document.getElementById('vnc_host').value,
+                        vnc_port: parseInt(document.getElementById('vnc_port').value)
+                    })
+                });
+                const { token } = await res.json();
+
+                // 2. Open the websocket which triggers the tunnel creation
+                const url = `ws://${window.location.host}/ws/${token}`;
+                const rfb = new RFB(document.getElementById('screen'), url, {
+                    credentials: { password: document.getElementById('vnc_pass').value },
+                    wsProtocols: ['binary']
+                });
+
+                rfb.scaleViewport = true;
+                rfb.addEventListener("connect", () => {
+                    document.getElementById('stat').innerText = "ENCRYPTED CHANNEL ACTIVE";
+                });
+
+                rfb.addEventListener("disconnect", () => {
+                    document.getElementById('stat').innerText = "CHANNEL TERMINATED";
+                    location.reload();
+                });
+            } catch (e) {
+                document.getElementById('stat').innerText = "CONNECTION ABORTED: CHECK LOGS";
+            }
+        };
+    </script>
+</body>
+</html>

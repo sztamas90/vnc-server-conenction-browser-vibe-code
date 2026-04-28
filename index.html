@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Saitama VNC</title>
+    <style>
+        body {
+            margin: 0;
+            background: #111;
+            color: #fff;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .bar {
+            background: #222;
+            padding: 10px;
+            display: flex;
+            gap: 10px;
+            border-bottom: 1px solid #444;
+            align-items: center;
+        }
+
+        input {
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #screen {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+<div class="bar">
+    <input type="text" id="host" placeholder="VNC IP" value="127.0.0.1">
+    <input type="number" id="port" value="5901" style="width: 70px;">
+    <input type="password" id="pass" placeholder="Password">
+    <button id="go">Connect</button>
+    <span id="stat" style="color: #888; margin-left: 10px;">Ready</span>
+</div>
+<div id="screen"></div>
+
+<script type="module">
+    // Official noVNC library import for browsers
+    import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.4.0/core/rfb.js';
+
+    const goBtn = document.getElementById('go');
+
+    goBtn.onclick = async () => {
+        const host = document.getElementById('host').value;
+        const port = parseInt(document.getElementById('port').value);
+        const password = document.getElementById('pass').value;
+
+        document.getElementById('stat').innerText = "Connecting...";
+
+        try {
+            // 1. Get Token from Python
+            const res = await fetch('/session', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({server_host: host, server_port: port})
+            });
+            const {token} = await res.json();
+
+            // 2. Build WebSocket URL
+            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+            const url = `${protocol}://${window.location.host}/ws/${token}`;
+
+            // 3. Start RFB
+            const rfb = new RFB(document.getElementById('screen'), url, {
+                credentials: {password: password},
+                wsProtocols: ['binary'] // Explicitly tell noVNC to use binary
+            });
+
+            rfb.scaleViewport = true;
+            rfb.resizeSession = true;
+
+            rfb.addEventListener("connect", () => {
+                document.getElementById('stat').innerText = "Connected!";
+                document.getElementById('stat').style.color = "#4caf50";
+                goBtn.innerText = "Close";
+                goBtn.onclick = () => location.reload();
+            });
+
+            rfb.addEventListener("disconnect", (e) => {
+                document.getElementById('stat').innerText = "Disconnected";
+                console.log("VNC Disconnect:", e);
+            });
+
+        } catch (e) {
+            console.error("Setup Error:", e);
+            document.getElementById('stat').innerText = "Error - Check Console";
+        }
+    };
+</script>
+</body>
+</html>
